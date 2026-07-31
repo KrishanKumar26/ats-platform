@@ -1,11 +1,15 @@
 package com.ats.platform.ai.controller;
 
 import com.ats.platform.ai.dto.AtsScoreResult;
+import com.ats.platform.ai.dto.CandidateRankingResponse;
+import com.ats.platform.ai.dto.JobRecommendationResponse;
 import com.ats.platform.ai.dto.ResumeAnalysisResponse;
 import com.ats.platform.ai.dto.SkillGapResult;
+import com.ats.platform.ai.service.MatchingService;
 import com.ats.platform.ai.service.ResumeAnalysisService;
 import com.ats.platform.common.dto.ApiResponse;
 import com.ats.platform.security.UserPrincipal;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,12 +24,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/ai")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('CANDIDATE')")
 public class AiController {
 
     private final ResumeAnalysisService resumeAnalysisService;
+    private final MatchingService matchingService;
 
     @GetMapping("/resumes/{resumeId}/analysis")
+    @PreAuthorize("hasRole('CANDIDATE')")
     public ApiResponse<ResumeAnalysisResponse> getAnalysis(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID resumeId) {
@@ -33,6 +38,7 @@ public class AiController {
     }
 
     @PostMapping("/resumes/{resumeId}/reparse")
+    @PreAuthorize("hasRole('CANDIDATE')")
     public ApiResponse<ResumeAnalysisResponse> reparse(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID resumeId) {
@@ -40,6 +46,7 @@ public class AiController {
     }
 
     @GetMapping("/ats-score")
+    @PreAuthorize("hasRole('CANDIDATE')")
     public ApiResponse<AtsScoreResult> atsScore(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam UUID resumeId,
@@ -48,10 +55,28 @@ public class AiController {
     }
 
     @GetMapping("/skill-gap")
+    @PreAuthorize("hasRole('CANDIDATE')")
     public ApiResponse<SkillGapResult> skillGap(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam UUID resumeId,
             @RequestParam UUID jobId) {
         return ApiResponse.ok(resumeAnalysisService.computeSkillGap(principal.getId(), resumeId, jobId));
+    }
+
+    @GetMapping("/recommendations/jobs")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ApiResponse<List<JobRecommendationResponse>> recommendedJobs(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Integer limit) {
+        return ApiResponse.ok(matchingService.recommendJobsForCandidate(principal.getId(), limit));
+    }
+
+    @GetMapping("/recommendations/candidates")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ApiResponse<List<CandidateRankingResponse>> rankedCandidates(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam UUID jobId,
+            @RequestParam(required = false) Integer limit) {
+        return ApiResponse.ok(matchingService.rankCandidatesForJob(principal.getId(), jobId, limit));
     }
 }

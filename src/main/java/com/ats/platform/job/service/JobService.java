@@ -146,6 +146,11 @@ public class JobService {
         return jobRepository.findAll(spec, pageable).map(this::toResponse);
     }
 
+    @Transactional
+    public Job getOwnedJobEntity(UUID userId, UUID jobId) {
+        return requireOwnedJob(userId, jobId);
+    }
+
     private Job requireOwnedJob(UUID userId, UUID jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
