@@ -11,7 +11,7 @@ applicant tracking, job matching, candidate ranking, and interview workflows.
 - **API Docs:** springdoc-openapi (Swagger UI)
 - **AI Layer:** Pluggable `AiService` interface — starts with a deterministic rule-based implementation,
   swappable for an external LLM/ML provider without touching callers
-- **Deployment:** Docker / Docker Compose
+- **Deployment:** Render (native Java runtime — no containers)
 
 ## Project Structure
 
@@ -39,15 +39,21 @@ audit/         AuditLog
 ### Prerequisites
 - JDK 21
 - Maven (or use the bundled `./mvnw`)
-- Docker (for PostgreSQL + Mailhog)
+- A local PostgreSQL 16 instance
 
-### Run infrastructure
+### Set up PostgreSQL
+
+Install and start Postgres locally (Homebrew shown; Postgres.app or any local install works too):
 
 ```bash
-docker compose up -d
+brew install postgresql@16
+brew services start postgresql@16
+createuser ats_user --pwprompt   # set password to match DB_PASSWORD below
+createdb ats_platform --owner ats_user
 ```
 
-This starts PostgreSQL on `5432` and Mailhog (SMTP dev server) on `1025` (UI at `http://localhost:8025`).
+Email sending (candidate/recruiter notifications) is not required for local development — leave `MAIL_*`
+settings unset and Spring Mail will simply not be used until a job actually sends mail.
 
 ### Configure environment
 
@@ -55,7 +61,7 @@ This starts PostgreSQL on `5432` and Mailhog (SMTP dev server) on `1025` (UI at 
 cp .env.example .env
 ```
 
-Adjust values as needed. Defaults match `docker-compose.yml`.
+Adjust values as needed to match your local Postgres credentials.
 
 ### Run the application
 
@@ -72,7 +78,7 @@ The API starts on `http://localhost:8080`. Swagger UI is available at `http://lo
 ```
 
 Tests run against an in-memory H2 database in PostgreSQL-compatibility mode (see `application-test.yml`), so no
-Docker dependency is required for the test suite.
+local Postgres instance is required for the test suite.
 
 ## Configuration Profiles
 
@@ -80,12 +86,12 @@ Docker dependency is required for the test suite.
 - `prod` — quiet logging, expects all secrets via environment variables
 - `test` — in-memory H2, Flyway disabled, schema generated from entities
 
-## Building for Production
+## Deployment (Render)
 
-```bash
-docker build -t ats-platform .
-docker run -p 8080:8080 --env-file .env ats-platform
-```
+The app deploys to [Render](https://render.com) using its native Java runtime — no Dockerfile involved.
+Render builds with `./mvnw clean package -DskipTests` and starts with `java -jar target/*.jar`, wired to a
+managed Render PostgreSQL instance via environment variables. Full deployment configuration is added in the
+project's hardening/deployment phase.
 
 ## Development Approach
 
