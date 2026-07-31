@@ -13,3 +13,5 @@ spring:
 app:
   jwt:
     secret: test-secret-key-for-jwt-signing-in-automated-tests-only-not-for-prod
+  resume:
+    storage-path: ./target/test-resumes

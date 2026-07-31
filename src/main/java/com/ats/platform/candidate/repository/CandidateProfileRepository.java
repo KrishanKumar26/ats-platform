@@ -1,0 +1,11 @@
+package com.ats.platform.candidate.repository;
+
+import com.ats.platform.candidate.entity.CandidateProfile;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface CandidateProfileRepository extends JpaRepository<CandidateProfile, UUID> {
+
+    Optional<CandidateProfile> findByUserId(UUID userId);
+}
