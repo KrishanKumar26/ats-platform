@@ -2,6 +2,7 @@ package com.ats.platform.ai.impl;
 
 import com.ats.platform.ai.AiService;
 import com.ats.platform.ai.dto.AtsScoreResult;
+import com.ats.platform.ai.dto.InterviewAnalysisResult;
 import com.ats.platform.ai.dto.JobRequirements;
 import com.ats.platform.ai.dto.ParsedResumeResult;
 import com.ats.platform.ai.dto.SkillGapResult;
@@ -196,6 +197,63 @@ public class RuleBasedAiService implements AiService {
         return suggestions;
     }
 
+    private static final List<String> POSITIVE_KEYWORDS = List.of(
+            "strong", "excellent", "great", "good", "confident", "clear", "impressive",
+            "skilled", "articulate", "knowledgeable", "solid", "positive", "thorough");
+
+    private static final List<String> NEGATIVE_KEYWORDS = List.of(
+            "weak", "poor", "unclear", "struggled", "concern", "lacking", "hesitant",
+            "confused", "inconsistent", "unprepared", "negative", "disorganized");
+
+    @Override
+    public InterviewAnalysisResult analyzeInterviewFeedback(List<String> feedbackComments, List<Integer> ratings) {
+        List<String> comments = orEmpty(feedbackComments);
+        List<Integer> nonNullRatings = orEmpty(ratings).stream().filter(r -> r != null).toList();
+
+        Double averageRating = nonNullRatings.isEmpty()
+                ? null
+                : Math.round(nonNullRatings.stream().mapToInt(Integer::intValue).average().orElse(0) * 10) / 10.0;
+
+        List<String> strengths = new ArrayList<>();
+        List<String> concerns = new ArrayList<>();
+        for (String comment : comments) {
+            if (comment == null || comment.isBlank()) {
+                continue;
+            }
+            String lower = comment.toLowerCase(Locale.ROOT);
+            List<String> matchedPositive = POSITIVE_KEYWORDS.stream().filter(lower::contains).toList();
+            List<String> matchedNegative = NEGATIVE_KEYWORDS.stream().filter(lower::contains).toList();
+            if (!matchedPositive.isEmpty()) {
+                strengths.add(comment.strip());
+            }
+            if (!matchedNegative.isEmpty()) {
+                concerns.add(comment.strip());
+            }
+        }
+
+        String recommendation = buildInterviewRecommendation(averageRating, strengths.size(), concerns.size());
+        return new InterviewAnalysisResult(averageRating, strengths, concerns, recommendation);
+    }
+
+    private String buildInterviewRecommendation(Double averageRating, int strengthCount, int concernCount) {
+        if (averageRating != null) {
+            if (averageRating >= 4.0) {
+                return "Strong interview performance — recommend proceeding to the next stage.";
+            }
+            if (averageRating >= 3.0) {
+                return "Moderate interview performance — consider an additional interview round before deciding.";
+            }
+            return "Below-expectation interview performance based on submitted ratings.";
+        }
+        if (strengthCount > concernCount) {
+            return "Feedback skews positive, though no ratings were submitted — confirm with the interview panel.";
+        }
+        if (concernCount > strengthCount) {
+            return "Feedback raises some concerns, though no ratings were submitted — confirm with the interview panel.";
+        }
+        return "Not enough feedback has been submitted yet to form a recommendation.";
+    }
+
     private static boolean containsAny(String haystack, List<String> needles) {
         return needles.stream().anyMatch(haystack::contains);
     }
@@ -208,7 +266,7 @@ public class RuleBasedAiService implements AiService {
         return result;
     }
 
-    private static List<String> orEmpty(List<String> values) {
+    private static <T> List<T> orEmpty(List<T> values) {
         return values == null ? List.of() : values;
     }
 

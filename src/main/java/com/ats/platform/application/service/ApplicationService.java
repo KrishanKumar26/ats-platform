@@ -108,6 +108,35 @@ public class ApplicationService {
                 .toList();
     }
 
+    /**
+     * Used when a recruiter schedules an interview: the application must already be
+     * SHORTLISTED (and is auto-advanced to INTERVIEW) or already at the INTERVIEW
+     * stage for a follow-up interview. Keeps interview scheduling and the
+     * application pipeline from drifting out of sync with each other.
+     */
+    @Transactional
+    public Application prepareForInterviewScheduling(UUID userId, UUID applicationId) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
+        jobService.getOwnedJobEntity(userId, application.getJob().getId());
+
+        if (application.getStatus() == ApplicationStatus.SHORTLISTED) {
+            application.setStatus(ApplicationStatus.INTERVIEW);
+            applicationRepository.save(application);
+            recordHistory(application, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW, userId,
+                    "Interview scheduled");
+        } else if (application.getStatus() != ApplicationStatus.INTERVIEW) {
+            throw new BadRequestException(
+                    "Shortlist this candidate before scheduling an interview (current status: " + application.getStatus() + ")");
+        }
+        return application;
+    }
+
+    @Transactional
+    public Application requireAccessibleApplicationEntity(UUID userId, UUID applicationId) {
+        return requireAccessibleApplication(userId, applicationId);
+    }
+
     @Transactional
     public ApplicationResponse updateStatus(UUID userId, UUID applicationId, UpdateApplicationStatusRequest request) {
         Application application = applicationRepository.findById(applicationId)

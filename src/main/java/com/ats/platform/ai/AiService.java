@@ -1,9 +1,11 @@
 package com.ats.platform.ai;
 
 import com.ats.platform.ai.dto.AtsScoreResult;
+import com.ats.platform.ai.dto.InterviewAnalysisResult;
 import com.ats.platform.ai.dto.JobRequirements;
 import com.ats.platform.ai.dto.ParsedResumeResult;
 import com.ats.platform.ai.dto.SkillGapResult;
+import java.util.List;
 
 /**
  * Single seam between the platform and its AI capabilities (resume parsing, ATS
@@ -19,4 +21,6 @@ public interface AiService {
     AtsScoreResult scoreResume(ParsedResumeResult parsedResume, JobRequirements jobRequirements);
 
     SkillGapResult analyzeSkillGap(ParsedResumeResult parsedResume, JobRequirements jobRequirements);
+
+    InterviewAnalysisResult analyzeInterviewFeedback(List<String> feedbackComments, List<Integer> ratings);
 }

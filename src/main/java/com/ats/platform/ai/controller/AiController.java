@@ -2,12 +2,14 @@ package com.ats.platform.ai.controller;
 
 import com.ats.platform.ai.dto.AtsScoreResult;
 import com.ats.platform.ai.dto.CandidateRankingResponse;
+import com.ats.platform.ai.dto.InterviewAnalysisResult;
 import com.ats.platform.ai.dto.JobRecommendationResponse;
 import com.ats.platform.ai.dto.ResumeAnalysisResponse;
 import com.ats.platform.ai.dto.SkillGapResult;
 import com.ats.platform.ai.service.MatchingService;
 import com.ats.platform.ai.service.ResumeAnalysisService;
 import com.ats.platform.common.dto.ApiResponse;
+import com.ats.platform.interview.service.InterviewService;
 import com.ats.platform.security.UserPrincipal;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +30,7 @@ public class AiController {
 
     private final ResumeAnalysisService resumeAnalysisService;
     private final MatchingService matchingService;
+    private final InterviewService interviewService;
 
     @GetMapping("/resumes/{resumeId}/analysis")
     @PreAuthorize("hasRole('CANDIDATE')")
@@ -78,5 +81,13 @@ public class AiController {
             @RequestParam UUID jobId,
             @RequestParam(required = false) Integer limit) {
         return ApiResponse.ok(matchingService.rankCandidatesForJob(principal.getId(), jobId, limit));
+    }
+
+    @GetMapping("/interviews/{interviewId}/analysis")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ApiResponse<InterviewAnalysisResult> interviewAnalysis(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID interviewId) {
+        return ApiResponse.ok(interviewService.analyzeFeedback(principal.getId(), interviewId));
     }
 }
