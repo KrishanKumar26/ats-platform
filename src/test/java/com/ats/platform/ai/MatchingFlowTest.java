@@ -114,23 +114,34 @@ class MatchingFlowTest {
     void ranksJobsByMatchScoreForCandidate() throws Exception {
         String recruiterToken = registerAndGetToken("match-recruiter@example.com", "RECRUITER");
         String strongJobId = createAndPublishJob(recruiterToken, "Match Co A", "Kotlin Role Match Test", "Kotlin");
-        publishNewJob(recruiterToken, "Rust Role Match Test", "Rust");
+        String weakJobId = publishNewJob(recruiterToken, "Rust Role Match Test", "Rust");
 
         String candidateToken = registerAndGetToken("match-candidate@example.com", "CANDIDATE");
         uploadResume(candidateToken, "Senior developer skilled in Kotlin with 6 years experience.");
 
+        // Ask for a large limit so both of our jobs are guaranteed to be present, regardless of
+        // how many other published jobs other test classes have created in the shared database.
         String response = mockMvc.perform(get("/api/ai/recommendations/jobs")
                         .header("Authorization", "Bearer " + candidateToken)
-                        .param("limit", "5"))
+                        .param("limit", "50"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
         var data = objectMapper.readTree(response).get("data");
-        // The Kotlin-matching job must be ranked above the Rust job the candidate doesn't match.
-        String topJobId = data.get(0).get("jobId").asText();
-        org.junit.jupiter.api.Assertions.assertEquals(strongJobId, topJobId);
-        org.junit.jupiter.api.Assertions.assertTrue(
-                data.get(0).get("score").asInt() > data.get(data.size() - 1).get("score").asInt());
+        int strongScore = -1;
+        int weakScore = -1;
+        for (var node : data) {
+            if (node.get("jobId").asText().equals(strongJobId)) {
+                strongScore = node.get("score").asInt();
+            }
+            if (node.get("jobId").asText().equals(weakJobId)) {
+                weakScore = node.get("score").asInt();
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(strongScore >= 0, "Kotlin job should appear in recommendations");
+        org.junit.jupiter.api.Assertions.assertTrue(weakScore >= 0, "Rust job should appear in recommendations");
+        org.junit.jupiter.api.Assertions.assertTrue(strongScore > weakScore,
+                "Kotlin-matching job should score higher than the unrelated Rust job");
     }
 
     @Test

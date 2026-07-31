@@ -15,3 +15,6 @@ app:
     secret: test-secret-key-for-jwt-signing-in-automated-tests-only-not-for-prod
   resume:
     storage-path: ./target/test-resumes
+  admin:
+    bootstrap-email: admin@test.local
+    bootstrap-password: TestAdminPass123
