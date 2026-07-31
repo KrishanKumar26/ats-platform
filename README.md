@@ -11,7 +11,8 @@ applicant tracking, job matching, candidate ranking, and interview workflows.
 - **API Docs:** springdoc-openapi (Swagger UI)
 - **AI Layer:** Pluggable `AiService` interface — starts with a deterministic rule-based implementation,
   swappable for an external LLM/ML provider without touching callers
-- **Deployment:** Render (native Java runtime — no containers)
+- **Deployment:** Render, via Docker (Render has no native Java/Maven runtime — Docker is required there;
+  local development never needs Docker)
 
 ## Project Structure
 
@@ -88,10 +89,34 @@ local Postgres instance is required for the test suite.
 
 ## Deployment (Render)
 
-The app deploys to [Render](https://render.com) using its native Java runtime — no Dockerfile involved.
-Render builds with `./mvnw clean package -DskipTests` and starts with `java -jar target/*.jar`, wired to a
-managed Render PostgreSQL instance via environment variables. Full deployment configuration is added in the
-project's hardening/deployment phase.
+The app deploys to [Render](https://render.com) as a Docker web service, defined in `render.yaml`
+(a [Render Blueprint](https://render.com/docs/blueprint-spec)). Render has no native Java/Maven runtime — only
+Node, Python, Ruby, Go, Rust, and Elixir are natively supported — so Java apps there require a Dockerfile. This
+only affects the deploy step: local development still never touches Docker, and `Dockerfile` exists solely for
+Render's build.
+
+### One-time setup
+
+1. Push this repo to GitHub/GitLab.
+2. In the Render dashboard, choose **New > Blueprint** and point it at the repo. Render reads `render.yaml` and
+   provisions:
+   - A **Postgres** database (`ats-postgres`)
+   - A **web service** (`ats-platform`) built from `Dockerfile`, with a 5GB persistent disk mounted at
+     `/app/data/resumes` for resume storage
+3. Render prompts for the env vars marked `sync: false` in `render.yaml` — set `ADMIN_BOOTSTRAP_EMAIL` and
+   `ADMIN_BOOTSTRAP_PASSWORD` at minimum (mail settings are optional; leave blank if not sending email yet).
+4. `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `JWT_SECRET` are wired automatically — `DB_URL` arrives from
+   Render as a bare `postgres://` connection string, which `PlatformApplication.main()` rewrites to the
+   `jdbc:postgresql://` form Spring Data JPA needs (see `normalizeDatabaseUrl`/`toJdbcUrl`) before the app
+   context starts.
+
+### Notes on the persistent disk
+
+Render's **Free** plan does not support persistent disks or long-lived free databases — `render.yaml` specifies
+the `starter` service plan and `basic-1gb` database plan accordingly. Without the disk, resume files would be
+lost on every redeploy/restart, since Render's default filesystem is ephemeral. Migrating resume storage to
+S3-compatible object storage would remove this dependency on a paid disk and is a reasonable future enhancement,
+but is out of scope for this project's phases.
 
 ## Development Approach
 

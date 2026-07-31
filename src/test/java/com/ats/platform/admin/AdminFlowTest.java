@@ -15,12 +15,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Transactional
 class AdminFlowTest {
 
     @Autowired
@@ -97,6 +99,14 @@ class AdminFlowTest {
                                 {"email":"admin-deactivate-target@example.com","password":"SuperSecret123"}
                                 """))
                 .andExpect(status().isUnauthorized());
+
+        // The status change itself should be recorded in the audit trail.
+        mockMvc.perform(get("/api/admin/audit-logs")
+                        .header("Authorization", "Bearer " + admin)
+                        .param("action", "USER_STATUS_CHANGED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].action", equalTo("USER_STATUS_CHANGED")))
+                .andExpect(jsonPath("$.data.content[0].targetId", equalTo(targetUserId)));
     }
 
     @Test

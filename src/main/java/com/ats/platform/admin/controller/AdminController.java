@@ -2,10 +2,12 @@ package com.ats.platform.admin.controller;
 
 import com.ats.platform.admin.dto.AdminAnalyticsResponse;
 import com.ats.platform.admin.dto.AdminUserResponse;
+import com.ats.platform.admin.dto.AuditLogResponse;
 import com.ats.platform.admin.dto.UpdateUserStatusRequest;
 import com.ats.platform.admin.service.AdminService;
 import com.ats.platform.application.dto.ApplicationResponse;
 import com.ats.platform.application.entity.ApplicationStatus;
+import com.ats.platform.audit.entity.AuditAction;
 import com.ats.platform.common.dto.ApiResponse;
 import com.ats.platform.job.dto.JobResponse;
 import com.ats.platform.job.entity.JobStatus;
@@ -63,13 +65,15 @@ public class AdminController {
     }
 
     @PatchMapping("/companies/{id}/verify")
-    public ApiResponse<CompanyResponse> verifyCompany(@PathVariable UUID id) {
-        return ApiResponse.ok(adminService.setCompanyVerified(id, true));
+    public ApiResponse<CompanyResponse> verifyCompany(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+        return ApiResponse.ok(adminService.setCompanyVerified(principal.getId(), id, true));
     }
 
     @PatchMapping("/companies/{id}/unverify")
-    public ApiResponse<CompanyResponse> unverifyCompany(@PathVariable UUID id) {
-        return ApiResponse.ok(adminService.setCompanyVerified(id, false));
+    public ApiResponse<CompanyResponse> unverifyCompany(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+        return ApiResponse.ok(adminService.setCompanyVerified(principal.getId(), id, false));
     }
 
     @GetMapping("/jobs")
@@ -80,13 +84,15 @@ public class AdminController {
     }
 
     @PatchMapping("/jobs/{id}/close")
-    public ApiResponse<JobResponse> closeJob(@PathVariable UUID id) {
-        return ApiResponse.ok(adminService.forceCloseJob(id));
+    public ApiResponse<JobResponse> closeJob(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+        return ApiResponse.ok(adminService.forceCloseJob(principal.getId(), id));
     }
 
     @DeleteMapping("/jobs/{id}")
-    public ResponseEntity<Void> deleteJob(@PathVariable UUID id) {
-        adminService.deleteJob(id);
+    public ResponseEntity<Void> deleteJob(
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+        adminService.deleteJob(principal.getId(), id);
         return ResponseEntity.noContent().build();
     }
 
@@ -100,5 +106,12 @@ public class AdminController {
     @GetMapping("/analytics")
     public ApiResponse<AdminAnalyticsResponse> analytics() {
         return ApiResponse.ok(adminService.getAnalytics());
+    }
+
+    @GetMapping("/audit-logs")
+    public ApiResponse<Page<AuditLogResponse>> auditLogs(
+            @RequestParam(required = false) AuditAction action,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ApiResponse.ok(adminService.listAuditLogs(action, pageable));
     }
 }

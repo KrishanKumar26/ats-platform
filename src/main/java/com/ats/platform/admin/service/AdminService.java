@@ -2,9 +2,14 @@ package com.ats.platform.admin.service;
 
 import com.ats.platform.admin.dto.AdminAnalyticsResponse;
 import com.ats.platform.admin.dto.AdminUserResponse;
+import com.ats.platform.admin.dto.AuditLogResponse;
 import com.ats.platform.application.dto.ApplicationResponse;
+import com.ats.platform.application.entity.Application;
 import com.ats.platform.application.entity.ApplicationStatus;
 import com.ats.platform.application.repository.ApplicationRepository;
+import com.ats.platform.audit.entity.AuditAction;
+import com.ats.platform.audit.repository.AuditLogRepository;
+import com.ats.platform.audit.service.AuditLogService;
 import com.ats.platform.common.exception.BadRequestException;
 import com.ats.platform.common.exception.ResourceNotFoundException;
 import com.ats.platform.interview.entity.InterviewStatus;
@@ -22,6 +27,7 @@ import com.ats.platform.user.entity.RoleName;
 import com.ats.platform.user.entity.User;
 import com.ats.platform.user.entity.UserStatus;
 import com.ats.platform.user.repository.UserRepository;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -41,6 +47,8 @@ public class AdminService {
     private final JobSkillRepository jobSkillRepository;
     private final ApplicationRepository applicationRepository;
     private final InterviewRepository interviewRepository;
+    private final AuditLogService auditLogService;
+    private final AuditLogRepository auditLogRepository;
 
     @Transactional
     public Page<AdminUserResponse> listUsers(RoleName role, UserStatus status, Pageable pageable) {
@@ -55,8 +63,13 @@ public class AdminService {
         }
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        UserStatus previousStatus = user.getStatus();
         user.setStatus(newStatus);
         userRepository.save(user);
+
+        auditLogService.record(adminUserId, actorEmail(adminUserId), AuditAction.USER_STATUS_CHANGED,
+                "USER", user.getId(), previousStatus + " -> " + newStatus);
+
         return AdminUserResponse.from(user);
     }
 
@@ -69,11 +82,16 @@ public class AdminService {
     }
 
     @Transactional
-    public CompanyResponse setCompanyVerified(UUID companyId, boolean verified) {
+    public CompanyResponse setCompanyVerified(UUID adminUserId, UUID companyId, boolean verified) {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company not found"));
         company.setVerified(verified);
         companyRepository.save(company);
+
+        auditLogService.record(adminUserId, actorEmail(adminUserId),
+                verified ? AuditAction.COMPANY_VERIFIED : AuditAction.COMPANY_UNVERIFIED,
+                "COMPANY", company.getId(), company.getName());
+
         return CompanyResponse.from(company);
     }
 
@@ -86,25 +104,33 @@ public class AdminService {
     }
 
     @Transactional
-    public JobResponse forceCloseJob(UUID jobId) {
+    public JobResponse forceCloseJob(UUID adminUserId, UUID jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
         job.setStatus(JobStatus.CLOSED);
-        job.setClosedAt(java.time.Instant.now());
+        job.setClosedAt(Instant.now());
         jobRepository.save(job);
+
+        auditLogService.record(adminUserId, actorEmail(adminUserId), AuditAction.JOB_FORCE_CLOSED,
+                "JOB", job.getId(), job.getTitle());
+
         return toJobResponse(job);
     }
 
     @Transactional
-    public void deleteJob(UUID jobId) {
+    public void deleteJob(UUID adminUserId, UUID jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
+
+        auditLogService.record(adminUserId, actorEmail(adminUserId), AuditAction.JOB_DELETED_BY_ADMIN,
+                "JOB", job.getId(), job.getTitle());
+
         jobRepository.delete(job);
     }
 
     @Transactional
     public Page<ApplicationResponse> listApplications(ApplicationStatus status, Pageable pageable) {
-        Page<com.ats.platform.application.entity.Application> applications = status == null
+        Page<Application> applications = status == null
                 ? applicationRepository.findAllByOrderByCreatedAtDesc(pageable)
                 : applicationRepository.findByStatusOrderByCreatedAtDesc(status, pageable);
         return applications.map(ApplicationResponse::from);
@@ -134,6 +160,18 @@ public class AdminService {
                 applicationsByStatus,
                 interviewsByStatus
         );
+    }
+
+    @Transactional
+    public Page<AuditLogResponse> listAuditLogs(AuditAction action, Pageable pageable) {
+        var page = action == null
+                ? auditLogRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : auditLogRepository.findByActionOrderByCreatedAtDesc(action, pageable);
+        return page.map(AuditLogResponse::from);
+    }
+
+    private String actorEmail(UUID userId) {
+        return userRepository.findById(userId).map(User::getEmail).orElse(null);
     }
 
     private JobResponse toJobResponse(Job job) {

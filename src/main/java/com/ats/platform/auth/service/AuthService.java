@@ -1,5 +1,7 @@
 package com.ats.platform.auth.service;
 
+import com.ats.platform.audit.entity.AuditAction;
+import com.ats.platform.audit.service.AuditLogService;
 import com.ats.platform.auth.dto.AuthResponse;
 import com.ats.platform.auth.dto.LoginRequest;
 import com.ats.platform.auth.dto.RegisterRequest;
@@ -28,6 +30,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AuthenticationManager authenticationManager;
+    private final AuditLogService auditLogService;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -46,6 +49,9 @@ public class AuthService {
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
+        auditLogService.record(user.getId(), user.getEmail(), AuditAction.USER_REGISTERED,
+                "USER", user.getId(), "Registered as " + user.getRole());
+
         return issueTokens(user);
     }
 
@@ -60,6 +66,8 @@ public class AuthService {
 
         User user = userRepository.findByEmailIgnoreCase(request.email())
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+
+        auditLogService.record(user.getId(), user.getEmail(), AuditAction.LOGIN_SUCCESS, "USER", user.getId(), null);
 
         return issueTokens(user);
     }
