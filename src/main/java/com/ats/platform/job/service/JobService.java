@@ -97,13 +97,26 @@ public class JobService {
 
     @Transactional
     public JobResponse getForViewer(UUID userId, UUID jobId) {
+        return toResponse(getJobEntityForViewer(userId, jobId));
+    }
+
+    @Transactional
+    public Job getJobEntityForViewer(UUID userId, UUID jobId) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
 
         if (job.getStatus() != JobStatus.PUBLISHED && !isOwner(userId, job)) {
             throw new ResourceNotFoundException("Job not found");
         }
-        return toResponse(job);
+        return job;
+    }
+
+    @Transactional
+    public List<JobSkillResponse> getSkillsForJob(UUID jobId) {
+        return jobSkillRepository.findByJobIdOrderByCreatedAtAsc(jobId)
+                .stream()
+                .map(JobSkillResponse::from)
+                .toList();
     }
 
     @Transactional

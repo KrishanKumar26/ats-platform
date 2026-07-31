@@ -1,5 +1,6 @@
 package com.ats.platform.resume.service;
 
+import com.ats.platform.ai.service.ResumeAnalysisService;
 import com.ats.platform.candidate.entity.CandidateProfile;
 import com.ats.platform.candidate.service.CandidateProfileService;
 import com.ats.platform.common.exception.ForbiddenException;
@@ -7,6 +8,8 @@ import com.ats.platform.common.exception.ResourceNotFoundException;
 import com.ats.platform.resume.dto.ResumeResponse;
 import com.ats.platform.resume.entity.Resume;
 import com.ats.platform.resume.repository.ResumeRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -22,10 +25,18 @@ public class ResumeService {
     private final ResumeRepository resumeRepository;
     private final CandidateProfileService candidateProfileService;
     private final FileStorageService fileStorageService;
+    private final ResumeAnalysisService resumeAnalysisService;
 
     @Transactional
     public ResumeResponse upload(UUID userId, MultipartFile file) {
         CandidateProfile profile = candidateProfileService.getOrCreateProfile(userId);
+
+        byte[] fileBytes;
+        try {
+            fileBytes = file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read uploaded resume", e);
+        }
 
         String storagePath = fileStorageService.store(file, profile.getId());
         int nextVersion = resumeRepository.findMaxVersion(profile.getId()) + 1;
@@ -41,7 +52,14 @@ public class ResumeService {
         resume.setPrimary(true);
         resumeRepository.save(resume);
 
+        resumeAnalysisService.analyzeAndPersist(resume, fileBytes, extensionOf(resume.getFileName()));
+
         return ResumeResponse.from(resume);
+    }
+
+    private String extensionOf(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex >= 0 ? fileName.substring(dotIndex + 1) : "";
     }
 
     @Transactional

@@ -56,6 +56,14 @@ public class FileStorageService {
         }
     }
 
+    public byte[] readBytes(String storagePath) {
+        try {
+            return Files.readAllBytes(Path.of(storagePath));
+        } catch (IOException e) {
+            throw new BadRequestException("Resume file is no longer available");
+        }
+    }
+
     public void delete(String storagePath) {
         try {
             Files.deleteIfExists(Path.of(storagePath));
